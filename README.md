@@ -21,6 +21,13 @@ are trademarks of DJI, used here only to say which footage ClipGrade works with.
 Every grade is baked into one 64³ cube that both the preview and the export use, so the
 render matches the preview (verified: ≤0.5 of an 8-bit level at p99).
 
+## Why I built it
+
+I wanted a lightweight way to grade my 10-bit D-Cinelike drone footage. DaVinci Resolve is great
+software, but far more than I need for browsing a folder of clips, giving them a look and exporting
+them. I also tried Kyno and liked how it works, but its updates have become rare. So I built my own app
+with [Claude Code](https://claude.com/claude-code), around exactly that workflow.
+
 ## Requirements
 
 | | To run the built app | To build it |
