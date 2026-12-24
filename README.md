@@ -8,6 +8,8 @@ This work has not been authorized, sponsored, or otherwise approved by DJI. DJI 
 are trademarks of DJI, used here only to say which footage ClipGrade works with.
 
 - **Browse**: folder sidebar, thumbnail grid with hover-scrub, graded thumbnails, metadata.
+  A yellow label marks 10-bit D-Cinelike clips. DJI does not write the profile in the file, so this goes
+  by 10-bit `DJI_` videos that are not HDR; 10-bit D-Log clips get the label too.
 - **Grade live**: LUT + Exposure/Contrast/Highlights/Shadows/Whites/Blacks/Temperature/Tint/
   Vibrance/Saturation, applied on the GPU to the playing 4K video. Split-screen before/after.
 - **Crop & trim** (C): drag handles on the picture (free or locked to 16:9, 21:9, 32:9, 4:3, 1:1,
@@ -103,6 +105,8 @@ DJI's Own LUTs…, then Grade ▸ Import LUT…. Sources and licences:
     B=.build/app/ClipGrade.app/Contents/MacOS/ClipGrade
     $B --selftest luts                                      # every built-in LUT loads and is sane
     $B --selftest finetune                                  # finetuner; changes no settings
+    $B --selftest names                                     # no two renders share a file
+    $B --selftest dcinelike                                 # which clips get the D-Cinelike label
     $B --selftest crop-math                                 # crop geometry, timecode, old sidecars
     $B --selftest orientation <clip> <lutDir> <outDir>      # screen and renders are the right way up
     $B --selftest crop-export <clip> <lutDir> <outDir>      # trims frame-exact, crops pixel-exact

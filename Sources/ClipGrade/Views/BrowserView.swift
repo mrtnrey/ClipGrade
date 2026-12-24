@@ -103,6 +103,13 @@ struct ThumbCell: View {
             .clipShape(RoundedRectangle(cornerRadius: 7))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cellWidth = $0 }
             .overlay(alignment: .topLeading) { badges(info: info, framing: state.framing) }
+            .overlay(alignment: .bottomLeading) {     // stays in view when a low browser cuts off the top of the row
+                if let info, info.isDCinelike(item.url) {
+                    Badge(text: cellWidth < 170 ? "D-CINE 10" : "D-CINELIKE 10-BIT", color: Badge.dCinelike, solid: true)
+                        .padding(6)
+                        .help("10-bit D-Cinelike footage. DJI does not write the profile in the file, so 10-bit D-Log clips also get this label.")
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if item.kind == .video, let info, info.duration > 0 {
                     let (a, b) = ExportEngine.timeRange(info, state)
@@ -184,7 +191,7 @@ struct ThumbCell: View {
         HStack(spacing: 3) {
             if let info {
                 if !info.resolutionLabel.isEmpty { Badge(text: info.resolutionLabel) }
-                if info.bitDepth >= 10 { Badge(text: "\(info.bitDepth)-bit") }
+                if info.bitDepth >= 10, !info.isDCinelike(item.url) { Badge(text: "\(info.bitDepth)-bit") }
                 if info.isHDR { Badge(text: "HDR", color: .purple) }
             }
             if item.kind == .image { Badge(text: "PHOTO", color: .teal) }
@@ -227,11 +234,15 @@ struct ThumbCell: View {
 struct Badge: View {
     let text: String
     var color: Color = .black
+    var solid = false      // stands out: dark text on the full colour
+    static let dCinelike = Color(red: 1, green: 0.78, blue: 0.2)
+
     var body: some View {
         Text(text)
             .font(.system(size: 9, weight: .bold))
             .padding(.horizontal, 4).padding(.vertical, 2)
-            .background(color.opacity(0.65), in: RoundedRectangle(cornerRadius: 3))
-            .foregroundStyle(.white)
+            .background(color.opacity(solid ? 1 : 0.65), in: RoundedRectangle(cornerRadius: 3))
+            .foregroundStyle(solid ? .black : .white)
+            .fixedSize()
     }
 }

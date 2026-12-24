@@ -6,6 +6,8 @@ import simd
 /// `ClipGrade --selftest crop-math`
 /// `ClipGrade --selftest luts`
 /// `ClipGrade --selftest finetune`
+/// `ClipGrade --selftest names`
+/// `ClipGrade --selftest dcinelike`
 /// `ClipGrade --selftest orientation|crop-export|parity|gpu|export|export-gpu <video> <lutDir> <outDir>`
 enum SelfTest {
     /// Every built-in LUT loads, has a note, stays in 0...1, and never gets darker as grey gets lighter.
@@ -24,6 +26,81 @@ enum SelfTest {
         }
         print(failed ? "FAILED" : "\(built.count) built-in LUTs ok")
         return failed ? 1 : 0
+    }
+
+    /// Which files get the D-Cinelike label and its default LUT.
+    static func dCinelike() -> Int32 {
+        let sdr = "ITU_R_709_2", hlg = "ITU_R_2100_HLG"
+        let cases: [(path: String, bits: Int, transfer: String, want: Bool)] = [
+            ("/f/DJI_0193.MP4", 10, sdr, true), ("/f/dji_0193.mov", 10, sdr, true),
+            ("/f/DJI_20260601120000_0001_D.MP4", 10, sdr, true), ("/f/DJI_0193_beach.MP4", 10, sdr, true),
+            ("/f/DJI_0193.MP4", 8, sdr, false), ("/f/DJI_0193.MP4", 10, hlg, false),
+            ("/f/DJI_0193.JPG", 10, sdr, false), ("/f/C0001.MP4", 10, sdr, false),
+            ("/f/graded/DJI_0193_Look_GoldenHour.mov", 10, sdr, false), ("/f/exports/DJI_0193.mp4", 10, sdr, false),
+        ] + ExportPreset.all.flatMap { p in
+            ["", "_2x", "_0.5x", "_v2", "_2x_v13"].map { ("/custom/DJI_0193_\(p.suffix)\($0).mov", 10, sdr, false) }
+        }
+        var failures = 0
+        for c in cases {
+            var info = MediaInfo()
+            info.bitDepth = c.bits; info.transfer = c.transfer
+            if info.isDCinelike(URL(fileURLWithPath: c.path)) != c.want { failures += 1; print("FAIL \(c.path) \(c.bits)-bit \(c.transfer): expected \(c.want)") }
+        }
+        print(failures == 0 ? "\(cases.count) files, D-CINELIKE OK" : "D-CINELIKE FAILED (\(failures))")
+        return failures == 0 ? 0 : 1
+    }
+
+    /// Two renders never share a file, also when one of them fails or is cancelled.
+    @MainActor
+    static func outputNames() async -> Int32 {
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) { print("\(ok ? "ok  " : "FAIL") \(what)"); if !ok { failures += 1 } }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("ClipGrade-names-\(UUID().uuidString)", isDirectory: true)
+        let link = dir.appendingPathComponent("link"), real = dir.appendingPathComponent("real", isDirectory: true)
+        try? fm.createDirectory(at: real, withIntermediateDirectories: true)
+        try? fm.createSymbolicLink(at: link, withDestinationURL: real)
+        defer { try? fm.removeItem(at: dir) }
+
+        let n = OutputNames()
+        let first = n.reserve(real, "A_graded", "mov")
+        check(first.lastPathComponent == "A_graded.mov", "the first render gets the plain name")
+        check(n.reserve(real, "A_graded", "mov").lastPathComponent == "A_graded_v2.mov", "a waiting render keeps its name")
+        check(n.reserve(real, "a_GRADED", "mov").lastPathComponent == "a_GRADED_v3.mov", "upper and lower case count as the same name")
+        check(n.reserve(link, "A_graded", "mov").lastPathComponent == "A_graded_v4.mov", "the same folder through a symlink")
+        check(n.reserve(real, "A_graded", "jpg").lastPathComponent == "A_graded.jpg", "another file type is another name")
+        n.release([first])
+        check(n.reserve(real, "A_graded", "mov") == first, "a released name is free again")
+        fm.createFile(atPath: real.appendingPathComponent("B.mov").path, contents: Data())
+        check(n.reserve(real, "B", "mov").lastPathComponent == "B_v2.mov", "a file on disk keeps its name")
+        let many = await withTaskGroup(of: URL.self) { g in
+            for _ in 0..<200 { g.addTask { n.reserve(real, "C", "mov") } }
+            return await g.reduce(into: Set<URL>()) { $0.insert($1) }
+        }
+        check(many.count == 200, "200 renders at the same moment get 200 names")
+
+        // A finished render must survive a second one of the same clip that fails, and one that is cancelled.
+        let q = JobQueue(parallel: 1)
+        func job(_ input: String) -> ExportJob {
+            let u = q.names.reserve(real, "D_graded", "mov")
+            let args = ["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "lavfi", "-i", input, "-t", "1", "-c:v", "mjpeg", "-pix_fmt", "yuvj420p", u.path]
+            return ExportJob(title: "test", presetName: "", work: .ffmpeg(FFmpegPlan(args: args, outputs: [u], duration: 1)))
+        }
+        let good = job("testsrc2=s=320x180:r=30"), bad = job("nosuchsource"), slow = job("testsrc2=s=320x180:r=30,realtime"), waiting = job("testsrc2=s=320x180:r=30")
+        let all = [good, bad, slow, waiting]
+        all.forEach(q.add)
+        q.cancel(waiting)
+        for _ in 0..<400 where slow.state == .queued { try? await Task.sleep(for: .milliseconds(25)) }
+        q.cancel(slow)
+        for _ in 0..<400 where slow.finishedAt == nil { try? await Task.sleep(for: .milliseconds(25)) }
+        check(Set(all.flatMap(\.outputs)).count == 4, "four jobs of one clip, four files")
+        check(good.state == .done && fm.fileExists(atPath: good.outputs[0].path), "the finished render is still there")
+        if case .failed = bad.state { check(true, "the second render failed, as intended") } else { check(false, "the second render should fail") }
+        check(slow.state == .cancelled && waiting.state == .cancelled, "the others were cancelled")
+        check([bad, slow, waiting].allSatisfy { !fm.fileExists(atPath: $0.outputs[0].path) }, "they left no files")
+        check(q.names.reserve(real, "D_graded", "mov").lastPathComponent == "D_graded_v2.mov", "their names are free again")
+        print(failures == 0 ? "NAMES OK" : "NAMES FAILED (\(failures))")
+        return failures == 0 ? 0 : 1
     }
 
     /// The choices, stopping halfway, and a real measurement. Changes no settings.
@@ -70,8 +147,10 @@ enum SelfTest {
         if args.first == "crop-math" { return cropMath() }
         if args.first == "luts" { return builtInLUTs() }
         if args.first == "finetune" { return await finetune() }
+        if args.first == "dcinelike" { return dCinelike() }
+        if args.first == "names" { return await outputNames() }
         guard args.count >= 4 else {
-            print("usage: --selftest crop-math | luts | finetune | orientation|crop-export|parity|gpu|export|export-gpu <video> <lutDir> <outDir>")
+            print("usage: --selftest crop-math | luts | finetune | names | dcinelike | orientation|crop-export|parity|gpu|export|export-gpu <video> <lutDir> <outDir>")
             return 2
         }
         let video = URL(fileURLWithPath: args[1])

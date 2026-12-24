@@ -106,8 +106,7 @@ final class AppModel {
 
     /// D-Cinelike 10-bit DJI footage gets the matching conversion LUT by default.
     func defaultGrade(for url: URL) -> Grade {
-        guard let info = infos[url], MediaScanner.kind(of: url) == .video, info.bitDepth >= 10, !info.isHDR,
-              url.lastPathComponent.uppercased().hasPrefix("DJI_"),
+        guard let info = infos[url], info.isDCinelike(url),
               lutEntries.contains(where: { $0.name == "DCinelike_to_Rec709" }) else { return Grade() }
         return Grade(lutName: "DCinelike_to_Rec709")
     }
@@ -209,7 +208,7 @@ final class AppModel {
     func scanRenderedOutputs() {
         guard let f = currentFolder else { renderedStems = []; return }
         var files: [String] = []
-        for sub in ["graded", "exports"] {
+        for sub in [ExportPreset.gradedFolder, ExportPreset.exportsFolder] {
             files += (try? FileManager.default.contentsOfDirectory(atPath: f.appendingPathComponent(sub).path)) ?? []
         }
         renderedStems = Set(items.map(\.stem).filter { stem in files.contains { $0.hasPrefix(stem + "_") } })
@@ -502,12 +501,12 @@ final class AppModel {
     // MARK: - Go / Export
 
     func go() {
-        render(selectedItems, preset: .master, into: { $0.appendingPathComponent("graded") })
+        render(selectedItems, preset: .master, into: { $0.appendingPathComponent(ExportPreset.gradedFolder) })
     }
 
     func export() {
         let custom = exportFolder
-        render(selectedItems, preset: preset, into: { custom ?? $0.appendingPathComponent("exports") })
+        render(selectedItems, preset: preset, into: { custom ?? $0.appendingPathComponent(ExportPreset.exportsFolder) })
     }
 
     private func render(_ targets: [MediaItem], preset: ExportPreset, into dir: @escaping (URL) -> URL) {
@@ -528,7 +527,7 @@ final class AppModel {
             Task {
                 let info: MediaInfo
                 if let known { info = known } else { info = await MediaInfoLoader.load(item) }
-                let request = RenderRequest(item: item, info: info, state: st, preset: preset, outputDir: outDir)
+                let request = RenderRequest(item: item, info: info, state: st, preset: preset, outputDir: outDir, names: jobs.names)
                 let cube = CubeCache.shared.cube(for: st.grade)
                 let title = item.name
                 if isImage {

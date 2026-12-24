@@ -58,6 +58,8 @@ final class JobQueue {
         didSet { if remembers { UserDefaults.standard.set(maxConcurrent, forKey: RenderTuning.parallelKey) }; pump() }
     }
     @ObservationIgnored private let remembers: Bool
+    /// Give this to every RenderRequest for this queue, so waiting renders keep their file names.
+    @ObservationIgnored let names = OutputNames()
     @ObservationIgnored var ffmpegURL: URL? = FFmpegLocator.find()
     @ObservationIgnored var onFinished: ((ExportJob) -> Void)?
 
@@ -83,7 +85,8 @@ final class JobQueue {
 
     func cancel(_ job: ExportJob) {
         switch job.state {
-        case .queued: job.state = .cancelled
+        case .queued:
+            cancelQueued(job)
         case .running:
             job.state = .cancelled
             job.cancelFlag.set()
@@ -93,9 +96,14 @@ final class JobQueue {
         pump()
     }
 
+    private func cancelQueued(_ job: ExportJob) {
+        job.state = .cancelled
+        names.release(job.outputs)
+    }
+
     /// Stops everything and removes the partial files, for quitting.
     func cancelAll() {
-        for job in pending { job.state = .cancelled }
+        for job in pending { cancelQueued(job) }
         for job in running {
             job.state = .cancelled
             job.cancelFlag.set()
@@ -119,6 +127,7 @@ final class JobQueue {
         if job.state == .cancelled || { if case .failed = job.state { return true }; return false }() {
             for u in job.outputs { try? FileManager.default.removeItem(at: u) }
         }
+        names.release(job.outputs)     // the files are now complete or gone
         job.finishedAt = Date()
         job.process = nil
         onFinished?(job)

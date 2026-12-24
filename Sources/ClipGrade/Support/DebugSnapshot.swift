@@ -21,6 +21,7 @@ enum DebugSnapshot {
             case "compare": if let c = CompareMode.allCases.first(where: { $0.rawValue.lowercased() == w[1] }) { model.compareMode = c }
             case "preset": model.selectedPresetID = w[1]
             case "aspect": if let a = CropAspect(rawValue: w[1]) { model.setCropAspect(a) }
+            case "select" where w[1] == "all": model.selectAll()
             case "select": if let n = Int(w[1]), n < model.visibleItems.count { model.select(model.visibleItems[n].url, modifiers: []) }
             case "size": if let win = window(), let x = Double(w[1]), let y = Double(w[2]) { win.setContentSize(NSSize(width: x, height: y)) }
             case "settings":   // opens the Settings window; the next commands act on it until "main"
@@ -117,6 +118,7 @@ enum DebugSnapshot {
                 editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
                 try? await Task.sleep(for: .milliseconds(300))
             case "start": model.go()
+            case "start-export": model.export()
             case "quit-answer":   // asks to quit, then presses the alert button starting with this word
                 // Run-loop timers, like a real ⌘Q: the main queue is not re-entrant while an alert is up.
                 RunLoop.main.add(Timer(timeInterval: 0.1, repeats: false) { _ in MainActor.assumeIsolated { NSApp.terminate(nil) } }, forMode: .common)

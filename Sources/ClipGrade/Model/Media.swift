@@ -36,6 +36,12 @@ struct MediaInfo: Hashable, Sendable {
         guard let t = transfer?.uppercased() else { return false }
         return t.contains("2100") || t.contains("HLG") || t.contains("2084") || t.contains("PQ")
     }
+    /// 10-bit D-Cinelike straight from a DJI drone. The files do not name their colour profile (they are
+    /// tagged as plain BT.709), so this goes by what they do show; 10-bit D-Log clips look the same.
+    func isDCinelike(_ url: URL) -> Bool {
+        MediaScanner.kind(of: url) == .video && bitDepth >= 10 && !isHDR
+            && url.lastPathComponent.uppercased().hasPrefix("DJI_") && !ExportPreset.isRender(url)
+    }
     var resolutionLabel: String {
         let long = max(width, height), short = min(width, height)
         switch (long, short) {

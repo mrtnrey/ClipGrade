@@ -215,7 +215,7 @@ struct ExportInspector: View {
                         if model.exportFolder != nil { Button("Use default") { model.exportFolder = nil } }
                         Spacer()
                         if let f = model.currentFolder {
-                            Button("Reveal") { model.reveal([model.exportFolder ?? f.appendingPathComponent("exports")]) }
+                            Button("Reveal") { model.reveal([model.exportFolder ?? f.appendingPathComponent(ExportPreset.exportsFolder)]) }
                         }
                     }
                     .controlSize(.small)
@@ -309,7 +309,7 @@ struct InfoInspector: View {
                         row("Range", info.fullRange ? "Full" : "Video (limited)")
                     }
                     Section("Grading notes") {
-                        if item.kind == .video && info.bitDepth >= 10 && item.name.uppercased().hasPrefix("DJI_") {
+                        if info.isDCinelike(item.url) {
                             Label("10-bit DJI footage — D-Cinelike profile likely. Default LUT: DCinelike_to_Rec709.",
                                   systemImage: "camera.aperture").font(.caption)
                         } else if info.isHDR {

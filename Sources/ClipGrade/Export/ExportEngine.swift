@@ -11,6 +11,7 @@ struct RenderRequest: Sendable {
     let preset: ExportPreset
     let outputDir: URL
     var hevcSpeed = RenderTuning.current.hevcSpeed
+    var names = OutputNames()     // the job queue's, for renders that go through it
 }
 
 struct FFmpegPlan {
@@ -97,15 +98,6 @@ enum ExportEngine {
         let outT = min(info.duration, state.outPoint ?? info.duration)
         let inT = max(0, state.inPoint ?? 0)
         return inT < outT ? (inT, outT) : (0, info.duration)   // a stale trim past the end: use the whole clip
-    }
-
-    static func uniqueURL(_ dir: URL, _ base: String, _ ext: String) -> URL {
-        var url = dir.appendingPathComponent("\(base).\(ext)")
-        var n = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = dir.appendingPathComponent("\(base)_v\(n).\(ext)"); n += 1
-        }
-        return url
     }
 
     static func baseName(_ r: RenderRequest) -> String {
@@ -262,7 +254,7 @@ enum ExportEngine {
                 outArgs += ["-an"]
             }
             outArgs += a
-            let url = uniqueURL(r.outputDir, base, o.ext)
+            let url = r.names.reserve(r.outputDir, base, o.ext)
             urls.append(url)
             outArgs.append(url.path)
         }
@@ -302,12 +294,15 @@ enum ExportEngine {
         img = img.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
         img = CIEnv.applyCube(img, cube)
         guard let out = CIEnv.cgImage(img, colorSpace: cg.colorSpace ?? CIEnv.sRGB) else { throw CocoaError(.fileWriteUnknown) }
-        let url = uniqueURL(r.outputDir, baseName(r), "jpg")
+        let url = r.names.reserve(r.outputDir, baseName(r), "jpg")
+        var written = false
+        defer { if !written { r.names.release([url]) } }
         guard let dst = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
         CGImageDestinationAddImage(dst, out, [kCGImageDestinationLossyCompressionQuality: r.preset.jpegQuality] as CFDictionary)
         guard CGImageDestinationFinalize(dst) else { throw CocoaError(.fileWriteUnknown) }
+        written = true
         return url
     }
 }

@@ -78,5 +78,16 @@ struct ExportPreset: Identifiable, Hashable, Sendable {
                      outputs: [.gif(fps: 15)]),
     ]
 
+    /// Renders go into these folders next to the clip, unless a custom export folder is set.
+    static let gradedFolder = "graded", exportsFolder = "exports"
+
+    /// Whether a file is one of our own renders, by its folder or by the ending the presets give it.
+    static func isRender(_ url: URL) -> Bool {
+        if [gradedFolder, exportsFolder].contains(url.deletingLastPathComponent().lastPathComponent.lowercased()) { return true }
+        let endings = all.map(\.suffix).joined(separator: "|")
+        return url.deletingPathExtension().lastPathComponent
+            .range(of: "_(\(endings))(_[0-9.,]+x)?(_v[0-9]+)?$", options: .regularExpression) != nil
+    }
+
     static func find(_ id: String) -> ExportPreset { all.first { $0.id == id } ?? master }
 }
