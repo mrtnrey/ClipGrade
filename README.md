@@ -21,15 +21,27 @@ are trademarks of DJI, used here only to say which footage ClipGrade works with.
 Every grade is baked into one 64³ cube that both the preview and the export use, so the
 render matches the preview (verified: ≤0.5 of an 8-bit level at p99).
 
+## Requirements
+
+| | To run the built app | To build it |
+|---|---|---|
+| Mac | Apple silicon (M1 or later) | Apple silicon |
+| macOS | **27.2 or later** for a build made on macOS 27 | 15 or later |
+| Software | nothing else, ffmpeg is inside the app | Xcode Command Line Tools with Swift 6, and `brew install ffmpeg` |
+
+ClipGrade's own code needs macOS 15. The built app needs more because it contains Homebrew's ffmpeg
+libraries, which only run on the macOS version they were made for or later. `build.sh` looks that
+version up and records it in the app, so on an older Mac, build ClipGrade there instead of copying the
+app over. Only macOS 27 has been tested. Intel Macs are not supported.
+
 ## Install
 
     ./build.sh install               # builds and installs /Applications/ClipGrade.app (no sudo for admins)
 
 The installed app is self-contained: ffmpeg and its libraries are inside it (`Contents/Helpers`,
-`Contents/Frameworks`). Building needs the Xcode Command Line Tools and `brew install ffmpeg`;
-running needs neither. The bundled libraries come from Homebrew, so the app requires the macOS
-version they were built for (`build.sh` records it) and Apple silicon. See
-License below before passing the built app on.
+`Contents/Frameworks`). It is not notarized by Apple, so macOS blocks a copy downloaded from the
+internet until you allow it in System Settings ▸ Privacy & Security. See License below before passing
+the built app on.
 
 Open clips or folders with File ▸ Open Folder, by dropping them on the window or Dock icon, or with
 Finder's Open With.
