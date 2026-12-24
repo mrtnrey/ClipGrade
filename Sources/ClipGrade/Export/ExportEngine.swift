@@ -10,6 +10,7 @@ struct RenderRequest: Sendable {
     let state: ClipState
     let preset: ExportPreset
     let outputDir: URL
+    var hevcSpeed = RenderTuning.current.hevcSpeed
 }
 
 struct FFmpegPlan {
@@ -142,6 +143,21 @@ enum ExportEngine {
         ["-ss", String(format: "%.6f", max(0, inT - 0.001)), "-to", String(format: "%.6f", max(0, outT - 0.001))]
     }
 
+    /// The work of one video render, graded on the GPU or by ffmpeg on the CPU.
+    static func work(_ r: RenderRequest, cube: BakedCube?, gpu: Bool, cubeDir: URL = AppPaths.exportLUTs) async -> ExportJob.Work {
+        if gpu {
+            let (spec, plan) = gpuPlan(r, cube: cube)
+            return .gpu(spec, plan)
+        }
+        var cubeURL: URL?
+        if let cube {
+            let u = cubeDir.appendingPathComponent("\(UUID().uuidString).cube")
+            let ok: Bool = await Task.detached { (try? cube.write(to: u, title: "ClipGrade export")) != nil }.value
+            cubeURL = ok ? u : nil
+        }
+        return .ffmpeg(ffmpegPlan(r, cube: cubeURL))
+    }
+
     static func ffmpegPlan(_ r: RenderRequest, cube: URL?) -> FFmpegPlan {
         let info = r.info, st = r.state
         let g = geometry(r)
@@ -201,7 +217,7 @@ enum ExportEngine {
                 tail = toYUV("p010le")
                 // The encoder is the bottleneck (decode + GPU grade run 3× faster). Speed priority makes it
                 // 1.7× faster at the same bitrate and VMAF (M5 Max, Dec 2026); H.264 ignores the flag.
-                a = ["-c:v", "hevc_videotoolbox", "-prio_speed", "1", "-profile:v", "main10", "-b:v", "\(Int(bpp * pixelRate))", "-tag:v", "hvc1"]
+                a = ["-c:v", "hevc_videotoolbox"] + (r.hevcSpeed ? ["-prio_speed", "1"] : []) + ["-profile:v", "main10", "-b:v", "\(Int(bpp * pixelRate))", "-tag:v", "hvc1"]
                 if container == "mp4" || container == "mov" { a += ["-movflags", "+faststart"] }
             case .h264VT(let bpp):
                 tail = toYUV("yuv420p")
@@ -209,7 +225,8 @@ enum ExportEngine {
                      "-movflags", "+faststart"]
             case .proresVT(let profile):
                 tail = toYUV("p210le")
-                a = ["-c:v", "prores_videotoolbox", "-profile:v", profile]
+                // Uses the ProRes hardware if there is any, else Apple's software encoder (the base M1 has none).
+                a = ["-c:v", "prores_videotoolbox", "-allow_sw", "1", "-profile:v", profile]
             case .av1(let crf, let preset):
                 tail = toYUV("yuv420p10le")
                 a = ["-c:v", "libsvtav1", "-preset", "\(preset)", "-crf", "\(crf)", "-g", "300", "-svtav1-params", "tune=0"]

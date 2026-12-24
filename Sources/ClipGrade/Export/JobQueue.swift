@@ -49,17 +49,23 @@ final class ExportJob: Identifiable {
     }
 }
 
-/// Runs exports with bounded parallelism (the M5 Max has multiple media engines;
-/// CPU encoders use every core on their own).
+/// Runs exports with bounded parallelism (see RenderTuning; CPU encoders use every core on their own).
 @MainActor
 @Observable
 final class JobQueue {
     var jobs: [ExportJob] = []
-    var maxConcurrent: Int = UserDefaults.standard.object(forKey: "maxConcurrentJobs") as? Int ?? 2 {
-        didSet { UserDefaults.standard.set(maxConcurrent, forKey: "maxConcurrentJobs"); pump() }
+    var maxConcurrent: Int {
+        didSet { if remembers { UserDefaults.standard.set(maxConcurrent, forKey: RenderTuning.parallelKey) }; pump() }
     }
+    @ObservationIgnored private let remembers: Bool
     @ObservationIgnored var ffmpegURL: URL? = FFmpegLocator.find()
     @ObservationIgnored var onFinished: ((ExportJob) -> Void)?
+
+    /// The app's queue uses the saved setting; a fixed `parallel` is for test renders.
+    init(parallel: Int? = nil) {
+        remembers = parallel == nil
+        maxConcurrent = parallel ?? RenderTuning.current.parallel
+    }
 
     var running: [ExportJob] { jobs.filter { $0.state == .running } }
     var pending: [ExportJob] { jobs.filter { $0.state == .queued } }

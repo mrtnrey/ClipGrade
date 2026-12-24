@@ -91,7 +91,8 @@ struct JobRow: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(FFmpegLocator.defaultsKey) private var ffmpegPath = ""
-    @AppStorage("gpuEngine") private var gpuEngine = true
+    @AppStorage(RenderTuning.gpuKey) private var gpuEngine = true
+    @AppStorage(RenderTuning.hevcSpeedKey) private var hevcSpeed = true
 
     var body: some View {
         Form {
@@ -102,13 +103,15 @@ struct SettingsView: View {
             }
             Section("Rendering") {
                 Toggle("Grade on the GPU (Metal) and stream to ffmpeg", isOn: $gpuEngine)
-                Text("Off: ffmpeg applies the baked LUT on the CPU (lut3d). Both give the same result; the GPU path is faster.")
+                Text("Off: ffmpeg applies the baked LUT on the CPU (lut3d). Both give the same result; the GPU path is usually faster.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Fast HEVC encoding", isOn: $hevcSpeed)
                 Stepper("Parallel renders: \(model.jobs.maxConcurrent)", value: Binding(
                     get: { model.jobs.maxConcurrent }, set: { model.jobs.maxConcurrent = $0 }), in: 1...4)
                 Text("Hardware encodes run on the media engines; AV1/x264 use every CPU core.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            FinetuneSection()
             Section("LUTs") {
                 LabeledContent("Library", value: AppPaths.userLUTs.path)
                 HStack {
@@ -121,6 +124,55 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 420)
+        .frame(width: 520, height: 640)
+    }
+}
+
+struct FinetuneSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let tuner = model.tuner
+        Section {
+            if tuner.isRunning {
+                HStack {
+                    ProgressView(value: tuner.progress) { Text(tuner.step + "…").font(.callout) }
+                    Button("Stop") { tuner.cancel() }
+                }
+            } else {
+                HStack {
+                    Button("Finetune for This Mac") { model.finetune() }
+                        .disabled(model.jobs.activeCount > 0)
+                        .help(model.jobs.activeCount > 0 ? "Wait until the renders are finished" : "Find the fastest render settings for this Mac")
+                    Button("Restore Defaults") { model.restoreRenderDefaults() }
+                }
+                if let m = tuner.message { Text(m).font(.caption).foregroundStyle(.orange) }
+                if let r = tuner.report {
+                    ForEach(r.lines, id: \.title) { line in
+                        LabeledContent {
+                            Text(line.value).monospacedDigit()
+                        } label: {
+                            Text(line.title)
+                            if !line.detail.isEmpty { Text(line.detail).monospacedDigit() }
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Finetune")
+        } footer: {
+            VStack(alignment: .leading, spacing: 2) {
+                if let r = tuner.report, !tuner.isRunning {
+                    Text("Measured on \(r.mac), \(r.date.formatted(date: .abbreviated, time: .shortened)). Speeds are × realtime for 4K.")
+                }
+                Text("Times a few test renders, then keeps the fastest settings. The look, size and quality of your renders stay the same.")
+                if ProcessInfo.processInfo.isLowPowerModeEnabled {
+                    Text("Low Power Mode is on, so this Mac is slower than usual. Turn it off first.").foregroundStyle(.orange)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

@@ -57,6 +57,7 @@ final class AppModel {
     @ObservationIgnored let player = PlayerController()
     @ObservationIgnored let renderer = PreviewRenderer()
     let jobs = JobQueue()
+    let tuner = FineTuner()
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     /// Set by edits: a copy of the app that changed nothing must not overwrite the sidecar.
@@ -511,6 +512,7 @@ final class AppModel {
 
     private func render(_ targets: [MediaItem], preset: ExportPreset, into dir: @escaping (URL) -> URL) {
         guard !targets.isEmpty else { flash("Select a clip first"); return }
+        tuner.cancel("Stopped because a render started. Your settings were not changed.")
         let ffmpeg = FFmpegLocator.find()
         jobs.ffmpegURL = ffmpeg
         if ffmpeg == nil, targets.contains(where: { $0.kind == .video }) {
@@ -536,22 +538,24 @@ final class AppModel {
                     })))
                     return
                 }
-                if UserDefaults.standard.object(forKey: "gpuEngine") as? Bool ?? true {
-                    let (spec, plan) = ExportEngine.gpuPlan(request, cube: cube)
-                    jobs.add(ExportJob(title: title, presetName: preset.name, work: .gpu(spec, plan)))
-                    return
-                }
-                var cubeURL: URL?
-                if let cube {
-                    let u = AppPaths.exportLUTs.appendingPathComponent("\(UUID().uuidString).cube")
-                    let ok: Bool = await Task.detached { (try? cube.write(to: u, title: "ClipGrade export")) != nil }.value
-                    cubeURL = ok ? u : nil
-                }
-                let plan = ExportEngine.ffmpegPlan(request, cube: cubeURL)
-                jobs.add(ExportJob(title: title, presetName: preset.name, work: .ffmpeg(plan)))
+                let work = await ExportEngine.work(request, cube: cube, gpu: RenderTuning.current.gpu)
+                jobs.add(ExportJob(title: title, presetName: preset.name, work: work))
             }
         }
         flash("\(preset.name): \(targets.count) clip\(targets.count == 1 ? "" : "s") queued")
+    }
+
+    /// Measures which render settings are fastest on this Mac and uses them from now on.
+    func finetune() {
+        guard jobs.activeCount == 0 else { return }
+        player.pause()
+        tuner.start { [jobs] in jobs.maxConcurrent = $0.parallel }
+    }
+
+    func restoreRenderDefaults() {
+        RenderTuning().save()
+        jobs.maxConcurrent = RenderTuning().parallel
+        tuner.forgetReport()
     }
 
     private func jobFinished(_ job: ExportJob) {

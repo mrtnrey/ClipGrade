@@ -5,6 +5,7 @@ import simd
 
 /// `ClipGrade --selftest crop-math`
 /// `ClipGrade --selftest luts`
+/// `ClipGrade --selftest finetune`
 /// `ClipGrade --selftest orientation|crop-export|parity|gpu|export|export-gpu <video> <lutDir> <outDir>`
 enum SelfTest {
     /// Every built-in LUT loads, has a note, stays in 0...1, and never gets darker as grey gets lighter.
@@ -25,11 +26,52 @@ enum SelfTest {
         return failed ? 1 : 0
     }
 
+    /// The choices, stopping halfway, and a real measurement. Changes no settings.
+    @MainActor
+    static func finetune() async -> Int32 {
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) { print("\(ok ? "ok  " : "FAIL") \(what)"); if !ok { failures += 1 } }
+        let before = RenderTuning.current, tmp = FileManager.default.temporaryDirectory
+        func leftovers() -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? []).filter { $0.hasPrefix(FineTuner.dirPrefix) }
+        }
+
+        check(RenderTuning.pickParallel([1: 6.9, 2: 8.0, 3: 7.7, 4: 6.8]) == 2, "M5 Max speeds keep 2 renders")
+        check(RenderTuning.pickParallel([1: 3.0, 2: 3.1, 3: 3.1]) == 2, "a tie keeps the default")
+        check(RenderTuning.pickParallel([1: 3.0, 2: 2.5]) == 1, "one render when two are slower")
+        check(RenderTuning.pickParallel([1: 5, 2: 9, 3: 12, 4: 12.3]) == 3, "the smallest number within the margin")
+        check(RenderTuning.pickParallel([1: 5]) == 1 && RenderTuning.pickParallel([:]) == 2, "missing measurements")
+        check(RenderTuning.pickOn(on: 7, off: 7.2) && RenderTuning.pickOn(on: 7, off: nil) && RenderTuning.pickOn(on: nil, off: nil), "on stays on")
+        check(!RenderTuning.pickOn(on: 5, off: 7) && !RenderTuning.pickOn(on: nil, off: 1), "off when clearly faster or the only one that works")
+
+        let stopped = FineTuner()
+        stopped.start { _ in check(false, "a stopped finetune must not apply settings") }
+        for _ in 0..<400 where stopped.progress < 0.3 { try? await Task.sleep(for: .milliseconds(25)) }
+        let was = stopped.step
+        stopped.cancel()
+        check(leftovers().isEmpty, "stopping during “\(was)” leaves no files")
+        try? await Task.sleep(for: .milliseconds(300))
+        check(!stopped.isRunning && stopped.message != nil && stopped.report == TuneReport.load(), "stopped: \(stopped.message ?? "-")")
+
+        let t0 = CFAbsoluteTimeGetCurrent()
+        do {
+            let (t, report) = try await FineTuner().measure()
+            print("\(report.mac): parallel \(t.parallel), GPU \(t.gpu), fast HEVC \(t.hevcSpeed) (\(String(format: "%.0f s", CFAbsoluteTimeGetCurrent() - t0)))")
+            for l in report.lines { print("     \(l.title): \(l.value)  [\(l.detail)]") }
+            check((1...4).contains(t.parallel) && report.lines.count == 4, "a complete report")
+        } catch { check(false, "measuring: \(error.localizedDescription)") }
+        check(leftovers().isEmpty, "no test files left behind")
+        check(RenderTuning.current == before, "settings unchanged")
+        print(failures == 0 ? "FINETUNE OK" : "FINETUNE FAILED (\(failures))")
+        return failures == 0 ? 0 : 1
+    }
+
     static func run(_ args: [String]) async -> Int32 {
         if args.first == "crop-math" { return cropMath() }
         if args.first == "luts" { return builtInLUTs() }
+        if args.first == "finetune" { return await finetune() }
         guard args.count >= 4 else {
-            print("usage: --selftest crop-math | luts | orientation|crop-export|parity|gpu|export|export-gpu <video> <lutDir> <outDir>")
+            print("usage: --selftest crop-math | luts | finetune | orientation|crop-export|parity|gpu|export|export-gpu <video> <lutDir> <outDir>")
             return 2
         }
         let video = URL(fileURLWithPath: args[1])

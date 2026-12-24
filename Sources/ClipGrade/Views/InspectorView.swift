@@ -62,6 +62,7 @@ struct GradeInspector: View {
                     if let e = model.lutEntries.first(where: { $0.name == g.lutName }) {
                         if let note = e.note {
                             Text(note).font(.caption2).foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             Text("\(e.source) · \(e.url.deletingLastPathComponent().path)")
                                 .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head)

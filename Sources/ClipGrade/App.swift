@@ -11,7 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { AppModel.shared.openExternal(urls) }
     }
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { AppModel.shared.flushSave() }
+        MainActor.assumeIsolated {
+            AppModel.shared.tuner.cancel()
+            AppModel.shared.flushSave()
+        }
     }
     /// Quitting mid-render would leave a truncated file behind.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

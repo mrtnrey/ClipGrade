@@ -9,7 +9,10 @@ enum DebugSnapshot {
     /// drives the real UI with mouse and key events sent to the app's own window
     /// (positions are fractions of the window content, top-left origin).
     static func run(script: String, model: AppModel) async {
-        func window() -> NSWindow? { NSApp.windows.first { $0.isVisible && $0.frame.height > 300 } }
+        var inSettings = false
+        func window() -> NSWindow? {
+            NSApp.windows.first { $0.isVisible && $0.frame.height > 300 && ($0.identifier?.rawValue.contains("Settings") ?? false) == inSettings }
+        }
         for step in script.split(separator: ";") {
             let w = step.split(separator: " ").map(String.init)
             guard let command = w.first else { continue }
@@ -20,6 +23,19 @@ enum DebugSnapshot {
             case "aspect": if let a = CropAspect(rawValue: w[1]) { model.setCropAspect(a) }
             case "select": if let n = Int(w[1]), n < model.visibleItems.count { model.select(model.visibleItems[n].url, modifiers: []) }
             case "size": if let win = window(), let x = Double(w[1]), let y = Double(w[2]) { win.setContentSize(NSSize(width: x, height: y)) }
+            case "settings":   // opens the Settings window; the next commands act on it until "main"
+                if let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let i = menu.items.firstIndex(where: { $0.title.hasPrefix("Settings") }) {
+                    menu.performActionForItem(at: i)
+                }
+                try? await Task.sleep(for: .seconds(1))
+                inSettings = true
+            case "main": inSettings = false
+            case "tuned":      // waits for the finetuner, then appends its outcome to a file
+                for _ in 0..<1200 where model.tuner.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+                let t = RenderTuning.current
+                let line = "\(w.dropFirst(2).joined(separator: " ")): parallel=\(t.parallel)/\(model.jobs.maxConcurrent) gpu=\(t.gpu) hevcSpeed=\(t.hevcSpeed) report=\(model.tuner.report?.lines.map(\.value) ?? []) message=\(model.tuner.message ?? "-")\n"
+                if let h = FileHandle(forWritingAtPath: w[1]) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+                else { try? line.write(toFile: w[1], atomically: true, encoding: .utf8) }
             case "wait": try? await Task.sleep(for: .seconds(Double(w[1]) ?? 1))
             case "seek": model.player.seek(to: Double(w[1]) ?? 0)
             case "drag", "click":
@@ -28,6 +44,12 @@ enum DebugSnapshot {
                 let from = CGPoint(x: v[0] * size.width, y: (1 - v[1]) * size.height)
                 let to = v.count > 3 ? CGPoint(x: v[2] * size.width, y: (1 - v[3]) * size.height) : from
                 let target = win.contentView.flatMap { $0.hitTest($0.superview?.convert(from, from: nil) ?? from) }
+                // A button's mouseDown waits for the mouse-up in its own event loop: press it instead.
+                if let button = sequence(first: target, next: { $0?.superview }).prefix(4).lazy.compactMap({ $0 as? NSButton }).first {
+                    button.performClick(nil)
+                    try? await Task.sleep(for: .milliseconds(250))
+                    continue
+                }
                 func send(_ type: NSEvent.EventType, _ p: CGPoint) {
                     guard let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                      windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }

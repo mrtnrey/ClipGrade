@@ -59,7 +59,17 @@ Finder's Open With.
 - Export (default): AVFoundation decode → Core Image/Metal grade, crop, Lanczos scale →
   10-bit frames piped into ffmpeg, which only encodes (VideoToolbox HEVC/H.264/ProRes on the
   media engines; SVT-AV1/x264 on all CPU cores). Settings can switch to the pure-ffmpeg
-  CPU path (`lut3d`), which gives the same result, slower.
+  CPU path (`lut3d`), which gives the same result, usually slower.
+- ProRes uses the ProRes hardware when the Mac has it, and Apple's software encoder when it does not.
+
+## Finetune for your Mac
+
+The default render settings were measured on an M5 Max. On another Mac, open Settings and press
+**Finetune for This Mac**. ClipGrade renders a generated 4K clip in different ways (GPU or CPU grading,
+fast HEVC encoding on or off, 1 to 4 renders at once), shows the speeds and keeps the fastest settings
+for that Mac. A setting only changes if it is more than 5% faster. The look, size and bitrate of your
+renders stay the same. It takes about half a minute on an M5 Max, longer on slower Macs, and needs
+3 GB of free disk space. **Restore Defaults** goes back to the original settings.
 
 ## Keys
 
@@ -92,6 +102,7 @@ DJI's Own LUTs…, then Grade ▸ Import LUT…. Sources and licences:
 
     B=.build/app/ClipGrade.app/Contents/MacOS/ClipGrade
     $B --selftest luts                                      # every built-in LUT loads and is sane
+    $B --selftest finetune                                  # finetuner; changes no settings
     $B --selftest crop-math                                 # crop geometry, timecode, old sidecars
     $B --selftest orientation <clip> <lutDir> <outDir>      # screen and renders are the right way up
     $B --selftest crop-export <clip> <lutDir> <outDir>      # trims frame-exact, crops pixel-exact

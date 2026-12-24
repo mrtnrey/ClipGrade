@@ -4,7 +4,7 @@ import Foundation
 enum OutputKind: Hashable, Sendable {
     case hevcVT(bpp: Double, container: String)   // VideoToolbox HEVC 10-bit (media engine)
     case h264VT(bpp: Double)                       // VideoToolbox H.264
-    case proresVT(profile: String)                 // VideoToolbox ProRes (ProRes engines)
+    case proresVT(profile: String)                 // VideoToolbox ProRes (hardware, or software without it)
     case av1(crf: Int, preset: Int)                // SVT-AV1, all CPU cores
     case x264(crf: Int)                            // libx264, all CPU cores
     case poster                                    // JPEG of the first frame
