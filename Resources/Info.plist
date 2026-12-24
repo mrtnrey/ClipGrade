@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>ClipGrade</string>
+    <key>CFBundleDisplayName</key><string>ClipGrade</string>
+    <key>CFBundleIdentifier</key><string>local.clipgrade.ClipGrade</string>
+    <key>CFBundleExecutable</key><string>ClipGrade</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.1</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSDesktopFolderUsageDescription</key><string>ClipGrade reads your clips here and saves renders next to them.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>ClipGrade reads your clips here and saves renders next to them.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>ClipGrade reads your clips here and saves renders next to them.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>ClipGrade reads clips from drone cards and external drives.</string>
+    <key>NSNetworkVolumesUsageDescription</key><string>ClipGrade reads clips from network drives.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Video or photo</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.mpeg-4</string>
+                <string>com.apple.quicktime-movie</string>
+                <string>com.apple.m4v-video</string>
+                <string>public.3gpp</string>
+                <string>public.image</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Folder</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>None</string>
+            <key>LSItemContentTypes</key><array><string>public.folder</string></array>
+        </dict>
+    </array>
+</dict>
+</plist>
