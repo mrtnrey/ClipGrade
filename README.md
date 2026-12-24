@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="160" alt="ClipGrade icon: a colour ring around a landscape, grey on the left and graded on the right">
+
 # ClipGrade
 
 A lightweight native macOS media browser + colour grader for drone footage.
